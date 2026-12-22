@@ -296,10 +296,14 @@ export class WorksheetsService {
       // Tasks aktualisieren, falls angegeben
       if (tasks) {
         for (const task of tasks) {
+          if ((task._action === 'delete' || task._action === 'update') && !Number.isInteger(task.id)) {
+            throw new BadRequestException('Ungültige Aufgaben-ID.');
+          }
           if (task._action === 'delete' && task.id) {
-            await prisma.task.delete({
-              where: { id: task.id },
+            const result = await prisma.task.deleteMany({
+              where: { id: task.id, worksheetId: id },
             });
+            if (!result.count) throw new NotFoundException('Aufgabe nicht gefunden.');
           } else if (task._action === 'create') {
             if (!task.title || task.title.trim().length === 0) {
               throw new BadRequestException('Neue Aufgaben müssen einen Titel haben.');
@@ -323,10 +327,11 @@ export class WorksheetsService {
             if (task.orderIndex !== undefined) taskData.orderIndex = task.orderIndex;
 
             if (Object.keys(taskData).length > 0) {
-              await prisma.task.update({
-                where: { id: task.id },
+              const result = await prisma.task.updateMany({
+                where: { id: task.id, worksheetId: id },
                 data: taskData,
               });
+              if (!result.count) throw new NotFoundException('Aufgabe nicht gefunden.');
             }
           }
         }
