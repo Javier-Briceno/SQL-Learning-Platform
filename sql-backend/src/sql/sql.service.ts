@@ -572,7 +572,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
 
     // Validierung des Datenbanknamens
     if (!this.isValidPostgresDbName(dbName)) {
-      throw new BadRequestException('Ungültiger Datenbankname. Muss mit Buchstabe beginnen und darf nur Buchstaben, Zahlen und Unterstriche enthalten.');
+      throw new BadRequestException('Ungültiger Datenbankname. Muss mit Buchstabe beginnen und darf nur Buchstaben, Zahlen, Unterstriche und Bindestriche enthalten.');
     }
 
     // Überprüfe, ob Datenbank bereits existiert (in der Verwaltungstabelle)
@@ -598,7 +598,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       adminClient = await this.getAdminClient();
       
       // Escape den Datenbanknamen für PostgreSQL
-      const escapedDbName = `"${dbName}"`;
+      const escapedDbName = this.quoteIdentifier(dbName);
       await adminClient.query(`CREATE DATABASE ${escapedDbName}`);
       created = true;
 
@@ -667,7 +667,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       // Versuche die PostgreSQL-Datenbank zu löschen falls erstellt
       try {
         if (adminClient && created) {
-          const escapedDbName = `"${dbName}"`;
+          const escapedDbName = this.quoteIdentifier(dbName);
           await adminClient.query(`DROP DATABASE IF EXISTS ${escapedDbName}`);
           console.log(`Cleaned up database ${dbName} after error`);
         }
@@ -698,7 +698,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
 
   // Hilfsmethoden für PostgreSQL-Datenbank-Erstellung
   private isValidPostgresDbName(name: string): boolean {
-    const pattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+    const pattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
     return pattern.test(name) && name.length >= 3 && name.length <= 63; // PostgreSQL limit
   }
 
@@ -1349,7 +1349,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       `, [originalDb]);
 
       // Erstelle Kopie mit CREATE DATABASE ... WITH TEMPLATE
-      await adminClient.query(`CREATE DATABASE "${copyDb}" WITH TEMPLATE "${originalDb}"`);
+      await adminClient.query(`CREATE DATABASE ${this.quoteIdentifier(copyDb)} WITH TEMPLATE ${this.quoteIdentifier(originalDb)}`);
 
     } finally {
       await adminClient.end();
