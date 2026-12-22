@@ -78,8 +78,11 @@ TUTOR_REGISTRATION_KEY="TUT0R-K3Y-2025"
 
 # Admin Setup
 ADMIN_EMAIL="admin@example.com"
-ADMIN_PASSWORD="Admin123!"
+ADMIN_PASSWORD="replace-before-seeding"
+ADMIN_NAME="System Administrator"
 ```
+
+Choose a private password before running the [administrator seed](ADMIN_SETUP.md).
 
 ### 3. Database Setup
 
