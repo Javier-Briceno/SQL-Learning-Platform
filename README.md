@@ -1,511 +1,71 @@
-# SQL-Lernplattform 📚
+# SQL Learning Platform
 
-> Eine Full-Stack-Bildungsplattform zum Erlernen von SQL durch interaktive Arbeitsblätter, entwickelt mit Angular und NestJS.
+A web platform for SQL exercises: tutors write worksheets on real
+PostgreSQL databases, students run queries, and an LLM helps to create
+tasks and evaluate answers. University project, 2025: a team of six,
+five in the second half.
 
-**Universitäts-Gruppenprojekt** | Full-Stack-Webentwicklung | Sommersemester 2025
+![A solved exercise with its query and result](docs/images/solved-exercise.png)
 
----
+## My contribution
+- First version of the [login (JWT)](sql-backend/src/auth/jwt.strategy.ts) and the [Prisma service](sql-backend/src/prisma/prisma.service.ts)
+- LLM generation of SQL tasks, [backend](sql-backend/src/sql/sql.service.ts#L504) and [Angular](sql-frontend/src/app/tutor-dashboard/worksheet-creator/worksheet-creator.component.ts#L435)
+- LLM evaluation of answers, [backend](sql-backend/src/sql/sql.service.ts#L1027) and [Angular](sql-frontend/src/app/tutor-dashboard/submission-detail/submission-detail.component.ts#L305)
+- After the course: [access checks on the backend routes](sql-backend/src/sql/sql.controller.ts#L53), and [their tests](sql-backend/src/access.spec.ts#L119)
 
-## 🎯 Projektübersicht
+My login work covered the JWT strategy, the [login input](sql-backend/src/auth/dto/login.dto.ts)
+and the initial auth module. I created the Prisma service skeleton.
+Teammates implemented the login endpoint and connected the service to Prisma.
+I used AI coding assistants for the access checks and tests after the course.
 
-Ein interaktives Lernmanagementsystem für SQL-Bildung, das es Tutoren ermöglicht, Übungen zu erstellen, Studenten SQL-Abfragen zu üben und automatische Bewertungsfunktionen bereitstellt.
+## Known limitations
 
-**Hauptmerkmale:**
-- Rollenbasierte Zugriffskontrolle (Studenten, Tutoren, Administratoren)
-- Interaktives SQL-Arbeitsblattsystem
-- Echtzeit-Datenbank-Sandboxen zum Üben
-- Automatisierte Bewertung von Einreichungen
-- Umfassendes Admin-Dashboard
+Use an isolated PostgreSQL instance with trusted users and sample data.
+Exercise SQL shares a database role that can create databases, and students can access unpublished worksheets.
+See [known limitations](docs/known-limitations.md) before running the platform.
 
----
+## How it works
 
-## 🛠️ Tech-Stack
+The German-language Angular app sends a JWT to NestJS. The API checks the role
+and resource access, then uses Prisma for worksheets and accounts.
+The student SQL editor runs queries on a personal copy of the exercise database.
+The separate read-only endpoint `POST /sql/execute` runs one statement on the
+original. For example, `SELECT 1` returns one row. An `UPDATE` is rejected.
 
-### Backend
-- **NestJS** - Progressives Node.js-Framework
-- **Prisma** - ORM der nächsten Generation für PostgreSQL
-- **PostgreSQL** - Relationale Datenbank
-- **JWT** - Authentifizierung & Autorisierung
-- **Bcrypt** - Passwort-Hashing
-- **Class-validator** - DTO-Validierung
+## Run locally
 
-### Frontend
-- **Angular 18** - Modernes Web-Framework
-- **Angular Material** - UI-Komponentenbibliothek
-- **RxJS** - Reaktive Programmierung
-- **TypeScript** - Typsichere Entwicklung
-
----
-
-## 🏗️ Architektur
-
-```
-sql-learning-platform/
-├── sql-backend/          # NestJS REST API
-│   ├── src/
-│   │   ├── auth/        # JWT-Authentifizierung
-│   │   ├── worksheets/   # Übungsverwaltung
-│   │   ├── users/        # Benutzerverwaltung
-│   │   └── prisma/       # Datenbankdienst
-│   └── prisma/
-│       └── schema.prisma # Datenbankschema
-│
-└── sql-frontend/         # Angular SPA
-    └── src/
-        ├── app/
-        │   ├── auth/            # Login/Registrierung
-        │   ├── student-dashboard/
-        │   ├── tutor-dashboard/
-        │   └── admin-dashboard/
-        └── environments/
-```
-
----
-
-## 📊 Datenbankschema
-
-**Kernmodelle:**
-- **User** - Studenten, Tutoren, Administratoren mit rollenbasierten Berechtigungen
-- **Worksheet** - Übungssammlungen, erstellt von Tutoren
-- **Task** - Einzelne Fragen (MCQ, SQL, Text)
-- **Submission** - Studentenantworten mit Bewertung
-- **DatabaseCopy** - Isolierte SQL-Sandboxen zum Üben
-- **ManagedDatabase** - Vorlagendatenbanken für Übungen
-
----
-
-## 🚀 Erste Schritte
-
-### Voraussetzungen
-
-- Node.js 18+
-- PostgreSQL 14+
-- npm oder yarn
-
-### Backend-Einrichtung
+Use Node.js 22 and PostgreSQL 17. Create an empty application database.
+From `sql-backend`, copy `.env.example` to `.env`. Set `DATABASE_URL` for that
+database and `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD` for exercises.
+The exercise role needs access to `postgres` and permission to create databases.
+Replace the JWT secret and tutor registration key. Only task generation,
+query feedback and AI grading need `OPENAI_API_KEY`.
 
 ```bash
-cd sql-backend
-
-# Abhängigkeiten installieren
-npm install
-
-# Umgebungsvariablen konfigurieren
-cp .env.example .env
-# .env mit Ihren PostgreSQL-Verbindungsdetails bearbeiten
-
-# Prisma-Migrationen ausführen
-npx prisma migrate dev
-
-# Anfangsdaten einspielen (erstellt Admin-Konto)
-npx prisma db seed
-
-# Entwicklungsserver starten
-npm run start:dev
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+npm run build
+npm run start:prod
 ```
 
-**Standard-Admin-Anmeldedaten:**
-- E-Mail: `admin@example.com`
-- Passwort: `Admin123!`
+For an optional administrator, set all three `ADMIN_*` values and run
+`npx prisma db seed` after migration. See [administrator setup](sql-backend/ADMIN_SETUP.md).
 
-### Frontend-Einrichtung
+In another terminal, run the following from `sql-frontend`. Open
+[the login page](http://localhost:4200/auth/login). The API listens on port 3000.
 
 ```bash
-cd sql-frontend
-
-# Abhängigkeiten installieren
-npm install
-
-# Entwicklungsserver starten
+npm ci
 npm start
 ```
 
-Besuchen Sie `http://localhost:4200`
-
----
-
-## 👥 Benutzerrollen
-
-### Student
-- SQL-Arbeitsblätter bearbeiten
-- Antworten einreichen
-- Noten und Feedback anzeigen
-- Zugriff auf persönliche Datenbank-Sandboxen
-
-### Tutor
-- Arbeitsblätter erstellen und veröffentlichen
-- SQL-Übungen entwerfen
-- Studenteneinreichungen bewerten
-- Feedback geben
-
-### Administrator
-- Benutzer verwalten (sperren/entsperren)
-- Alle Arbeitsblätter überwachen
-- Systemweite Analysen
-- Datenbankverwaltung
-
-**Tutor-Registrierung:**
-Tutoren registrieren sich selbst mit einem geheimen Schlüssel: `TUT0R-K3Y-2025` (konfigurierbar in `.env`)
-
----
-
-## 🔐 Sicherheitsfunktionen
-
-- JWT-basierte Authentifizierung
-- Bcrypt-Passwort-Hashing
-- Rollenbasierte Zugriffskontrolle (RBAC)
-- Eingabevalidierung mit class-validator
-- SQL-Injection-Prävention über Prisma ORM
-- Datenbank-Isolation pro Student
-
----
-
-## 🧪 Testen
-
-```bash
-# Backend-Tests
-cd sql-backend
-npm run test           # Unit-Tests
-npm run test:e2e       # End-to-End-Tests
-npm run test:cov       # Abdeckungsbericht
-
-# Frontend-Tests
-cd sql-frontend
-npm run test
-```
-
----
-
-## 📈 Wichtige technische Errungenschaften
-
-**Datenbankverwaltung:**
-- Dynamische Erstellung von Datenbankkopien für Studentenübungen
-- Schema-Verwaltung durch Prisma-Migrationen
-- Komplexe Beziehungen zwischen mehreren Tabellen
-
-**Echtzeit-Funktionen:**
-- Reaktive Zustandsverwaltung mit RxJS
-- Sofortiges Feedback zu Einreichungen
-- Live-Aktualisierungen von Arbeitsblättern
-
-**Skalierbarkeit:**
-- RESTful-API-Architektur
-- Modulare NestJS-Struktur
-- Angular Lazy-Loading
-
----
-
-## 🎓 Lernergebnisse
-
-Dieses Projekt demonstriert Kompetenz in:
-- Full-Stack-TypeScript-Entwicklung
-- Datenbankdesign und ORM-Nutzung
-- Authentifizierungs- & Autorisierungsmuster
-- Implementierung rollenbasierter Zugriffskontrolle
-- RESTful-API-Design
-- Reaktive Frontend-Architektur
-- Testgetriebene Entwicklung
-
----
-
-## 👨‍💻 Projektteam
-
-Dies war ein kollaboratives Universitäts-Gruppenprojekt, entwickelt von einem Team aus 5 Studenten.
-
-**Demonstrierte Technologien & Fähigkeiten:**
-- Full-Stack-Entwicklung mit TypeScript, NestJS und Angular
-- PostgreSQL-Datenbankdesign mit Prisma ORM
-- JWT-basierte Authentifizierung und rollenbasierte Autorisierung
-- RESTful-API-Entwicklung und -Integration
-- Agile Teamzusammenarbeit und Versionskontrolle mit Git
-
-**Projektumfang:**
-Das Team hat gemeinsam alle Funktionen entworfen und implementiert, einschließlich Benutzerauthentifizierung, Arbeitsblattverwaltung, Datenbank-Sandboxing und automatisierte Bewertungssysteme.
-
----
-
-## 🎓 Lernergebnisse
-
-Dieses Projekt demonstriert Kompetenz in:
-- Full-Stack-TypeScript-Entwicklung
-- Datenbankdesign und ORM-Nutzung
-- Authentifizierungs- & Autorisierungsmuster
-- Implementierung rollenbasierter Zugriffskontrolle
-- RESTful-API-Design
-- Reaktive Frontend-Architektur
-- Kollaborative Softwareentwicklung
-
----
-
-## 📝 Lizenz
-
-Dieses Projekt wurde für Bildungszwecke im Rahmen von Universitätskursen erstellt.
-
----
-
-## 🔗 Verwandte Technologien
-
-- [NestJS-Dokumentation](https://docs.nestjs.com/)
-- [Angular-Dokumentation](https://angular.dev/)
-- [Prisma-Dokumentation](https://www.prisma.io/docs)
-- [PostgreSQL-Dokumentation](https://www.postgresql.org/docs/)
-
----
-
----
----
----
-
-# SQL Learning Platform 📚
-
-> A full-stack educational platform for learning SQL through interactive worksheets, built with Angular and NestJS.
-
-**University Group Project** | Full-Stack Web Development | Summer Semester 2025
-
----
-
-## 🎯 Project Overview
-
-An interactive learning management system designed for SQL education that enables tutors to create exercises, students to practice SQL queries, and provides automatic grading functionality.
-
-**Key Features:**
-- Role-based access control (Students, Tutors, Admins)
-- Interactive SQL worksheet system
-- Real-time database sandboxes for practice
-- Automated submission grading
-- Comprehensive admin dashboard
-
----
-
-## 🛠️ Tech Stack
-
-### Backend
-- **NestJS** - Progressive Node.js framework
-- **Prisma** - Next-generation ORM for PostgreSQL
-- **PostgreSQL** - Relational database
-- **JWT** - Authentication & authorization
-- **Bcrypt** - Password hashing
-- **Class-validator** - DTO validation
-
-### Frontend
-- **Angular 18** - Modern web framework
-- **Angular Material** - UI component library
-- **RxJS** - Reactive programming
-- **TypeScript** - Type-safe development
-
----
-
-## 🏗️ Architecture
-
-```
-sql-learning-platform/
-├── sql-backend/          # NestJS REST API
-│   ├── src/
-│   │   ├── auth/        # JWT authentication
-│   │   ├── worksheets/   # Exercise management
-│   │   ├── users/        # User management
-│   │   └── prisma/       # Database service
-│   └── prisma/
-│       └── schema.prisma # Database schema
-│
-└── sql-frontend/         # Angular SPA
-    └── src/
-        ├── app/
-        │   ├── auth/            # Login/Register
-        │   ├── student-dashboard/
-        │   ├── tutor-dashboard/
-        │   └── admin-dashboard/
-        └── environments/
-```
-
----
-
-## 📊 Database Schema
-
-**Core Models:**
-- **User** - Students, Tutors, Admins with role-based permissions
-- **Worksheet** - Exercise collections created by tutors
-- **Task** - Individual questions (MCQ, SQL, Text)
-- **Submission** - Student answers with grading
-- **DatabaseCopy** - Isolated SQL sandboxes for practice
-- **ManagedDatabase** - Template databases for exercises
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Node.js 18+
-- PostgreSQL 14+
-- npm or yarn
-
-### Backend Setup
-
-```bash
-cd sql-backend
-
-# Install dependencies
-npm install
-
-# Configure environment variables
-cp .env.example .env
-# Edit .env with your PostgreSQL connection details
-
-# Run Prisma migrations
-npx prisma migrate dev
-
-# Seed initial data (creates admin account)
-npx prisma db seed
-
-# Start development server
-npm run start:dev
-```
-
-**Default Admin Credentials:**
-- Email: `admin@example.com`
-- Password: `Admin123!`
-
-### Frontend Setup
-
-```bash
-cd sql-frontend
-
-# Install dependencies
-npm install
-
-# Start development server
-npm start
-```
-
-Visit `http://localhost:4200`
-
----
-
-## 👥 User Roles
-
-### Student
-- Complete SQL worksheets
-- Submit answers
-- View grades and feedback
-- Access personal database sandboxes
-
-### Tutor
-- Create and publish worksheets
-- Design SQL exercises
-- Grade student submissions
-- Provide feedback
-
-### Admin
-- Manage users (ban/unban)
-- Oversee all worksheets
-- System-wide analytics
-- Database management
-
-**Tutor Registration:**
-Tutors self-register using a secret key: `TUT0R-K3Y-2025` (configurable in `.env`)
-
----
-
-## 🔐 Security Features
-
-- JWT-based authentication
-- Bcrypt password hashing
-- Role-based access control (RBAC)
-- Input validation with class-validator
-- SQL injection prevention via Prisma ORM
-- Database isolation per student
-
----
-
-## 🧪 Testing
-
-```bash
-# Backend tests
-cd sql-backend
-npm run test           # Unit tests
-npm run test:e2e       # End-to-end tests
-npm run test:cov       # Coverage report
-
-# Frontend tests
-cd sql-frontend
-npm run test
-```
-
----
-
-## 📈 Key Technical Achievements
-
-**Database Management:**
-- Dynamic database copy creation for student practice
-- Schema management through Prisma migrations
-- Complex multi-table relationships
-
-**Real-time Features:**
-- Reactive state management with RxJS
-- Immediate submission feedback
-- Live worksheet updates
-
-**Scalability:**
-- RESTful API architecture
-- Modular NestJS structure
-- Angular lazy-loading
-
----
-
-## 🎓 Learning Outcomes
-
-This project demonstrates proficiency in:
-- Full-stack TypeScript development
-- Database design and ORM usage
-- Authentication & authorization patterns
-- Role-based access control implementation
-- RESTful API design
-- Reactive frontend architecture
-- Test-driven development
-
----
-
-## 👨‍💻 Project Team
-
-This was a collaborative university group project developed by a team of 5 students.
-
-**Technologies & Skills Demonstrated:**
-- Full-stack development with TypeScript, NestJS, and Angular
-- PostgreSQL database design with Prisma ORM
-- JWT-based authentication and role-based authorization
-- RESTful API development and integration
-- Agile team collaboration and version control with Git
-
-**Project Scope:**
-The team collaboratively designed and implemented all features including user authentication, worksheet management, database sandboxing, and automated grading systems.
-
----
-
-## 🎓 Learning Outcomes
-
-This project demonstrates proficiency in:
-- Full-stack TypeScript development
-- Database design and ORM usage
-- Authentication & authorization patterns
-- Role-based access control implementation
-- RESTful API design
-- Reactive frontend architecture
-- Collaborative software development
-
----
-
-## 📝 License
-
-This project was created for educational purposes as part of university coursework.
-
----
-
-## 🔗 Related Technologies
-
-- [NestJS Documentation](https://docs.nestjs.com/)
-- [Angular Documentation](https://angular.dev/)
-- [Prisma Documentation](https://www.prisma.io/docs)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/)
-
----
+## Tests
+
+From `sql-backend`, after generating Prisma Client and building the backend,
+run `npm test` for the simulated database tests and `npm run test:postgres`
+for the [API tests](sql-backend/test/postgres.test.cjs). Rebuild after backend changes.
+
+The API tests require a disposable PostgreSQL 17 instance at `127.0.0.1:55433`
+with the test user and password both set to `postgres`. They create, migrate
+and drop their own databases. CI also compiles Angular in development mode.
