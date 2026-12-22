@@ -156,7 +156,7 @@ export class WorksheetsService {
           where: { dbName: database },
         });
 
-        if (!managedDb) {
+        if (!managedDb || managedDb.ownerId !== tutorId) {
           throw new BadRequestException(`Datenbank '${database}' ist nicht verfügbar.`);
         }
         console.log('Database validation passed:', database);
@@ -273,7 +273,7 @@ export class WorksheetsService {
         where: { dbName: database },
       });
 
-      if (!managedDb) {
+      if (!managedDb || (database !== existingWorksheet.database && managedDb.ownerId !== user.id)) {
         throw new BadRequestException(`Datenbank '${database}' ist nicht verfügbar.`);
       }
     }
@@ -369,8 +369,9 @@ export class WorksheetsService {
 }
 
   // Alle verfügbaren Datenbanken abrufen
-  async getAvailableDatabases(): Promise<string[]> {
+  async getAvailableDatabases(ownerId: number): Promise<string[]> {
     const databases = await this.prisma.managedDatabase.findMany({
+      where: { ownerId },
       select: { dbName: true },
       orderBy: { dbName: 'asc' },
     });
