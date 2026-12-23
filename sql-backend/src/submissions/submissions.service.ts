@@ -633,7 +633,7 @@ export class SubmissionsService {
       });
     } catch (error) {
       console.error('Fehler beim Speichern der Bewertung:', error);
-      if (error instanceof NotFoundException || error instanceof ForbiddenException) {
+      if (error instanceof NotFoundException || error instanceof ForbiddenException || error instanceof BadRequestException) {
         throw error;
       }
       throw new BadRequestException('Fehler beim Speichern der Bewertung');

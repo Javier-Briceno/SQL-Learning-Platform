@@ -174,7 +174,7 @@ test('Nest API with PostgreSQL', async (t) => {
       .send({ feedback: 'Good', passed: true, answers: [{ id: answerId, feedback: 'Right', isCorrect: true }] });
 
     await grade(untouched.answers[0].id).expect(404);
-    await grade(undefined).expect(400);
+    assert.equal((await grade(undefined).expect(400)).body.message, 'Ungültige Antwort-ID.');
     for (const before of [graded, untouched]) assert.deepEqual(await stored(before.id), before);
     await grade(graded.answers[0].id).expect(200);
     assert.equal((await stored(graded.id)).answers[0].feedback, 'Right');
