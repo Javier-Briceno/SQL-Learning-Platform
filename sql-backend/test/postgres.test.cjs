@@ -24,9 +24,8 @@ Object.assign(process.env, {
 });
 
 function seed(value) {
-  const env = { ...process.env };
-  if (value === undefined) delete env.ADMIN_PASSWORD;
-  else env.ADMIN_PASSWORD = value;
+  // Prisma loads .env and fills in unset variables, so a missing password has to be empty.
+  const env = { ...process.env, ADMIN_PASSWORD: value ?? '' };
   return spawnSync(process.execPath, ['-r', 'ts-node/register/transpile-only', 'prisma/seed.ts'],
     { env, encoding: 'utf8' });
 }
