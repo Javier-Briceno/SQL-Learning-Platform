@@ -1,27 +1,25 @@
 # SQL Learning Platform
 
-A web platform for SQL exercises: tutors write worksheets on real
-PostgreSQL databases, students run queries, and an LLM helps to create
-tasks and evaluate answers. University project, 2025: a team of six,
-five in the second half.
+A web platform for SQL exercises. Tutors write worksheets on real PostgreSQL
+databases and students solve them by running queries. A language model helps to
+create tasks and evaluate answers. It was a university project in 2025, built
+by a team of six, five in the second half.
 
 ![A solved exercise with its query and result](docs/images/solved-exercise.png)
 
 ## My contribution
-- First version of the [login (JWT)](sql-backend/src/auth/jwt.strategy.ts) and the [Prisma service](sql-backend/src/prisma/prisma.service.ts)
-- LLM generation of SQL tasks, [backend](sql-backend/src/sql/sql.service.ts#L504) and [Angular](sql-frontend/src/app/tutor-dashboard/worksheet-creator/worksheet-creator.component.ts#L435)
-- LLM evaluation of answers, [backend](sql-backend/src/sql/sql.service.ts#L1027) and [Angular](sql-frontend/src/app/tutor-dashboard/submission-detail/submission-detail.component.ts#L305)
+- Part of the login: the [JWT strategy](sql-backend/src/auth/jwt.strategy.ts), the [login input](sql-backend/src/auth/dto/login.dto.ts) and the first auth module. Teammates wrote the login endpoint.
+- The skeleton of the [Prisma service](sql-backend/src/prisma/prisma.service.ts), which a teammate connected to Prisma
+- Generation of SQL tasks with a language model, [backend](sql-backend/src/sql/sql.service.ts#L504) and [Angular](sql-frontend/src/app/tutor-dashboard/worksheet-creator/worksheet-creator.component.ts#L435)
+- Evaluation of submitted answers with a language model, [backend](sql-backend/src/sql/sql.service.ts#L1027) and [Angular](sql-frontend/src/app/tutor-dashboard/submission-detail/submission-detail.component.ts#L305)
 - After the course: [access checks on the backend routes](sql-backend/src/sql/sql.controller.ts#L53), and [their tests](sql-backend/src/access.spec.ts#L119)
 
-My login work covered the JWT strategy, the [login input](sql-backend/src/auth/dto/login.dto.ts)
-and the initial auth module. I created the Prisma service skeleton.
-Teammates implemented the login endpoint and connected the service to Prisma.
 I used AI coding assistants for the access checks and tests after the course.
 
 ## Known limitations
 
 Use an isolated PostgreSQL instance with trusted users and sample data.
-Exercise SQL shares a database role that can create databases, and students can access unpublished worksheets.
+All exercise queries share a database role that can create databases, and students can see worksheets that are not published yet.
 See [known limitations](docs/known-limitations.md) before running the platform.
 
 ## How it works
