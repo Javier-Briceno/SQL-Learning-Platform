@@ -2,7 +2,7 @@
 
 A web platform for SQL exercises. Tutors write worksheets on real PostgreSQL
 databases and students solve them by running queries. A language model helps to
-create tasks and evaluate answers. It was a university project in 2025, built
+create tasks and evaluate answers. The interface is in German. It was a university project in 2025, built
 by a team of six, five in the second half.
 
 ![A solved exercise with its query and result](docs/images/solved-exercise.png)
@@ -12,7 +12,7 @@ by a team of six, five in the second half.
 - The skeleton of the [Prisma service](sql-backend/src/prisma/prisma.service.ts), which a teammate connected to Prisma
 - Generation of SQL tasks with a language model, [backend](sql-backend/src/sql/sql.service.ts#L504) and [Angular](sql-frontend/src/app/tutor-dashboard/worksheet-creator/worksheet-creator.component.ts#L435)
 - Evaluation of submitted answers with a language model, [backend](sql-backend/src/sql/sql.service.ts#L1027) and [Angular](sql-frontend/src/app/tutor-dashboard/submission-detail/submission-detail.component.ts#L305)
-- After the course: [access checks on the backend routes](sql-backend/src/sql/sql.controller.ts#L53), and [their tests](sql-backend/src/access.spec.ts#L119)
+- After the course: [access checks on the backend routes](sql-backend/src/sql/sql.controller.ts#L26), and [their tests](sql-backend/src/access.spec.ts#L119)
 
 I used AI coding assistants for the access checks and tests after the course.
 
@@ -24,7 +24,7 @@ See [known limitations](docs/known-limitations.md) before running the platform.
 
 ## How it works
 
-The German-language Angular app sends a JWT to NestJS. The API checks the role
+The Angular app sends a JWT to NestJS. The API checks the role
 and resource access, then uses Prisma for worksheets and accounts.
 The student SQL editor runs queries on a personal copy of the exercise database.
 The separate read-only endpoint `POST /sql/execute` runs one statement on the
