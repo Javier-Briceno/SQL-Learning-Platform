@@ -169,6 +169,19 @@ test('Nest API with PostgreSQL', async (t) => {
     assert.equal((await stored(graded.id)).answers[0].feedback, 'Right');
   });
 
+  await t.test('a tutor cannot read a database that only another tutor uses', async () => {
+    const body = { database, query: 'SELECT id FROM items' };
+    const reads = [
+      (user) => api.get('/sql/inspect-postgres/' + database).set('Authorization', user),
+      (user) => api.post('/sql/execute').set('Authorization', user).send(body),
+      (user) => api.post('/sql/execute-manipulation').set('Authorization', user).send(body),
+    ];
+    for (const read of reads) {
+      await read(other).expect(404);
+      assert.ok((await read(owner)).ok);
+    }
+  });
+
   await t.test('the student query route reads but cannot change the original', async () => {
     const query = (query) => api.post('/sql/execute').set('Authorization', student)
       .send({ database, query });
