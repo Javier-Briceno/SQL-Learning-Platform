@@ -8,7 +8,7 @@ by a team of six, five in the second half.
 ![A solved exercise with its query and result](docs/images/solved-exercise.png)
 
 ## My contribution
-- Part of the login: the [JWT strategy](sql-backend/src/auth/jwt.strategy.ts), the [login input](sql-backend/src/auth/dto/login.dto.ts) and the first auth module. Teammates wrote the login endpoint.
+- Part of the login: the [JWT strategy](sql-backend/src/auth/jwt.strategy.ts), the [login input](sql-backend/src/auth/dto/login.dto.ts) and the first auth module. A teammate wrote the login endpoint.
 - The skeleton of the [Prisma service](sql-backend/src/prisma/prisma.service.ts), which a teammate connected to Prisma
 - Generation of SQL tasks with a language model, [backend](sql-backend/src/sql/sql.service.ts#L504) and [Angular](sql-frontend/src/app/tutor-dashboard/worksheet-creator/worksheet-creator.component.ts#L435)
 - Evaluation of submitted answers with a language model, [backend](sql-backend/src/sql/sql.service.ts#L1027) and [Angular](sql-frontend/src/app/tutor-dashboard/submission-detail/submission-detail.component.ts#L305)
