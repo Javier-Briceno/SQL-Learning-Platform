@@ -150,6 +150,25 @@ test('Nest API with PostgreSQL', async (t) => {
     assert.deepEqual((await change('delete')).body.tasks, []);
   });
 
+  await t.test('grading only reaches the answers of that submission', async () => {
+    const stored = (id) => prisma.submission.findUniqueOrThrow({ where: { id }, include: { answers: true } });
+    const submit = async (sheet) => {
+      const { body } = await api.post('/submissions/worksheets/' + sheet.id).set('Authorization', student)
+        .send({ answers: [{ taskId: sheet.tasks[0].id, content: 'SELECT 1' }] }).expect(201);
+      return stored(body.id);
+    };
+    const graded = await submit(first);
+    const untouched = await submit(await worksheet('Third'));
+    const grade = (answerId) => api.put('/submissions/' + graded.id + '/feedback').set('Authorization', owner)
+      .send({ feedback: 'Good', passed: true, answers: [{ id: answerId, feedback: 'Right', isCorrect: true }] });
+
+    await grade(untouched.answers[0].id).expect(404);
+    await grade(undefined).expect(400);
+    for (const before of [graded, untouched]) assert.deepEqual(await stored(before.id), before);
+    await grade(graded.answers[0].id).expect(200);
+    assert.equal((await stored(graded.id)).answers[0].feedback, 'Right');
+  });
+
   await t.test('the student query route reads but cannot change the original', async () => {
     const query = (query) => api.post('/sql/execute').set('Authorization', student)
       .send({ database, query });
