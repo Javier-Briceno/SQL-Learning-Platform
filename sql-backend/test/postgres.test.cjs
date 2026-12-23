@@ -127,7 +127,7 @@ test('Nest API with PostgreSQL', async (t) => {
 
   await api.post('/sql/create-database').set('Authorization', owner).send({
     dbName: database,
-    sqlScript: 'CREATE TABLE items (id int); INSERT INTO items VALUES (7);',
+    sqlScript: 'CREATE TABLE items (id int); INSERT INTO items VALUES (7); CREATE SEQUENCE numbers;',
   }).expect(201);
   assert.ok(await exists(database));
 
@@ -198,6 +198,8 @@ test('Nest API with PostgreSQL', async (t) => {
       .send({ database, query });
     assert.deepEqual((await query('SELECT 1').expect(201)).body.rows, [{ '?column?': 1 }]);
     await query('UPDATE items SET id = 8').expect(400);
+    // a rollback does not undo nextval, so only the read-only transaction stops it
+    await query("SELECT nextval('numbers')").expect(400);
     assert.deepEqual((await query('SELECT id FROM items').expect(201)).body.rows, [{ id: 7 }]);
   });
 
