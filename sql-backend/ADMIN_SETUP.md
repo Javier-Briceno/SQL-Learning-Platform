@@ -1,37 +1,18 @@
-# Admin-Konto Setup
+# Administrator setup
 
-Die Anwendung verwendet ein vordefiniertes Admin-Konto, das beim Seeding der Datenbank erstellt wird.
+Copy `.env.example` to `.env` in the backend directory and configure the database.
+Set `ADMIN_EMAIL`, `ADMIN_NAME` and a private `ADMIN_PASSWORD`. The seed rejects
+a missing or blank password and the example value `replace-before-seeding`.
 
-## Admin-Anmeldeinformationen
-
-- **E-Mail:** admin@example.com
-- **Passwort:** Admin123!
-
-## Tutor-Registrierung
-
-Die Anwendung ermöglicht die Registrierung von Tutoren mithilfe eines vordefinierten Schlüssels:
-
-- **Tutor-Schlüssel:** TUT0R-K3Y-2025
-
-Dieser Schlüssel ist in der `.env`-Datei definiert und kann dort bei Bedarf geändert werden.
-
-## Datenbank Seeding
-
-Um das Admin-Konto zu erstellen, führen Sie folgenden Befehl aus:
+After applying migrations, run the following command from the backend directory.
 
 ```bash
 npx prisma db seed
 ```
 
-oder
+The seed stores a bcrypt hash and skips creation if an administrator already
+exists. Running it again will not rotate an existing password. If you used the
+former public password, change it through the account settings.
 
-```bash
-npm run prisma:seed
-```
-
-## Wichtige Hinweise
-
-- Das Admin-Konto wird nur erstellt, wenn noch kein Benutzer mit Admin-Rolle existiert
-- Es ist nicht möglich, sich als Admin zu registrieren; neue Benutzer erhalten automatisch die Rolle STUDENT
-- Tutoren können sich mit dem Tutor-Schlüssel selbst registrieren
-- In einer Produktionsumgebung sollten Sie das Admin-Passwort und den Tutor-Schlüssel nach der ersten Anmeldung ändern
+For tutor registration, set a separate private `TUTOR_REGISTRATION_KEY`.
+Anyone with this key can register as a tutor.

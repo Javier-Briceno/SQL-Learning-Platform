@@ -6,7 +6,7 @@ import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { LoginDto } from './dto/login.dto';
 import { ConfigService } from '@nestjs/config';
-import { Role, User } from '@prisma/client';
+import { Role } from '@prisma/client';
 import { ChangePasswordDto } from './dto/change-password.dto';
 
 @Injectable()
@@ -157,7 +157,7 @@ export class AuthService {
   }
 
 
-  async banUser(userId: number): Promise<User> {
+  async banUser(userId: number) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException(`Benutzer mit ID ${userId} nicht gefunden.`);
@@ -168,11 +168,12 @@ export class AuthService {
     return this.prisma.user.update({
       where: { id: userId },
       data: { isBanned: true },
+      omit: { passwordHash: true },
     });
   }
 
 
-  async unbanUser(userId: number): Promise<User> {
+  async unbanUser(userId: number) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException(`Benutzer mit ID ${userId} nicht gefunden.`);
@@ -180,6 +181,7 @@ export class AuthService {
     return this.prisma.user.update({
       where: { id: userId },
       data: { isBanned: false },
+      omit: { passwordHash: true },
     });
   }
 

@@ -5,6 +5,7 @@ import { ApiTags, ApiResponse, ApiOperation} from '@nestjs/swagger';
 import { LoginDto } from './dto/login.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { Roles, RolesGuard } from './roles.guard';
 
 
 @ApiTags('auth')
@@ -41,26 +42,30 @@ export class AuthController {
     return { user };
     }
 
-    @UseGuards(AuthGuard('jwt'))
+    @UseGuards(AuthGuard('jwt'), RolesGuard)
+    @Roles('TUTOR', 'ADMIN')
     @Get('students')
     async getAllStudents() {
         return this.authService.getAllStudents();
     }
 
-    @UseGuards(AuthGuard('jwt'))
+    @UseGuards(AuthGuard('jwt'), RolesGuard)
+    @Roles('ADMIN')
     @Get('users')
     async getAllUsers() {
         return this.authService.getAllUsers();
     }
 
     @Patch('users/:id/ban')
-    @UseGuards(AuthGuard('jwt'))
+    @UseGuards(AuthGuard('jwt'), RolesGuard)
+    @Roles('ADMIN')
     async banUser(@Param('id', ParseIntPipe) userId: number, @Request() req) {
         return this.authService.banUser(userId);
     }
 
     @Patch('users/:id/unban')
-    @UseGuards(AuthGuard('jwt'))
+    @UseGuards(AuthGuard('jwt'), RolesGuard)
+    @Roles('ADMIN')
     async unbanUser(@Param('id', ParseIntPipe) userId: number) {
         return this.authService.unbanUser(userId);
     }
@@ -72,13 +77,15 @@ export class AuthController {
         return this.authService.changePassword(userId, dto);
     }
 
-    @UseGuards(AuthGuard('jwt'))
+    @UseGuards(AuthGuard('jwt'), RolesGuard)
+    @Roles('TUTOR', 'ADMIN')
     @Get('students/online')
     async getOnlineStudents() {
         return { online: await this.authService.getOnlineStudents() };
     }
 
-    @UseGuards(AuthGuard('jwt'))
+    @UseGuards(AuthGuard('jwt'), RolesGuard)
+    @Roles('TUTOR', 'ADMIN')
     @Get('submissions/today')
     async getTodaysSubmissions() {
         return { count: await this.authService.getTodaysSubmittedSubmissions() };

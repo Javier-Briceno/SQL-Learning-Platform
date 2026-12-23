@@ -7,6 +7,7 @@ import { GenerateTaskDto } from './generate-task.dto';
 import { CreatePostgresDbDto, CreatePostgresDbResponse } from './create-database.dto';
 import { ExecuteManipulationDto, ManipulationResult, DatabaseCopyInfo } from './manipulation-types.dto';
 import { AuthGuard } from '@nestjs/passport';
+import { Roles, RolesGuard } from '../auth/roles.guard';
 
 // DTOs für Query Execution
 interface QueryExecuteDto {
@@ -22,12 +23,13 @@ interface QueryResult {
 }
 
 @Controller('sql')
+@UseGuards(AuthGuard('jwt'), RolesGuard)
 export class SqlController {
 
   constructor(private readonly sqlService: SqlService) { }
 
   @Post('upload')
-  @UseGuards(AuthGuard('jwt'))
+  @Roles('TUTOR', 'ADMIN')
   @UseInterceptors(FileInterceptor('file'))
   async importSqlFile(@UploadedFile() file: Multer.File, @Request() req) {
     const sql = file.buffer.toString('utf8');
@@ -37,31 +39,34 @@ export class SqlController {
 
   // Neue Route für manuelle PostgreSQL-Datenbank-Erstellung
   @Post('create-database')
-  @UseGuards(AuthGuard('jwt'))
+  @Roles('TUTOR', 'ADMIN')
   async createDatabase(@Body() createDbDto: CreatePostgresDbDto, @Request() req): Promise<CreatePostgresDbResponse> {
     return this.sqlService.createPostgresDatabase(createDbDto, req.user.id);
   }
 
   @Get('databases')
-  @UseGuards(AuthGuard('jwt'))
+  @Roles('TUTOR', 'ADMIN')
   async getAllDatabases(@Request() req) {
     return await this.sqlService.listDatabases(req.user.id);
 }
 
   @Delete('delete/:dbName')
-  async deleteDatabaseAlternative(@Param('dbName') dbName: string) {
-    return this.sqlService.deleteDatabase(dbName);
+  @Roles('TUTOR', 'ADMIN')
+  async deleteDatabaseAlternative(@Param('dbName') dbName: string, @Request() req) {
+    return this.sqlService.deleteDatabase(dbName, req.user.id);
   }
 
   // Neue Route für Query Execution
   @Post('execute')
-  @UseGuards(AuthGuard('jwt'))
   async executeQuery(@Body() queryDto: QueryExecuteDto, @Request() req): Promise<QueryResult> {
-    return this.sqlService.executeQuery(queryDto.query, queryDto.database, req.user.id);
+    return this.sqlService.executeQuery(queryDto.query, queryDto.database, req.user.id, req.user.role);
 }
 
   @Post('check-query-matches-task')
-async checkQueryMatchesTask(@Body() dto: CheckQueryDto): Promise<{ matches: boolean, aiAnswer: string }> {
+async checkQueryMatchesTask(@Body() dto: CheckQueryDto, @Request() req): Promise<{ matches: boolean, aiAnswer: string }> {
+  if (dto.dbName) {
+    await this.sqlService.assertDatabaseAccess(dto.dbName, req.user.id, req.user.role);
+  }
   try {
     if (!dto.taskDescription || !dto.sqlQuery || !dto.dbName) {
       return { matches: false, aiAnswer: 'Fehlende Eingaben.' };
@@ -78,28 +83,35 @@ async checkQueryMatchesTask(@Body() dto: CheckQueryDto): Promise<{ matches: bool
 }
 
   @Get('inspect/:dbName')
-  async inspectDatabase(@Param('dbName') dbName: string) {
+  @Roles('TUTOR', 'ADMIN')
+  async inspectDatabase(@Param('dbName') dbName: string, @Request() req) {
+  await this.sqlService.assertOwnedDatabase(dbName, req.user.id);
   return this.sqlService.inspectDatabase(dbName);
 }
 
   // Neue Route für vereinfachte Schema-Inspektion (nur Tabellen und Spalten mit Typen)
   @Get('inspect-schema/:dbName')
-  async inspectDatabaseSchema(@Param('dbName') dbName: string) {
+  @Roles('TUTOR', 'ADMIN')
+  async inspectDatabaseSchema(@Param('dbName') dbName: string, @Request() req) {
+    await this.sqlService.assertOwnedDatabase(dbName, req.user.id);
     return this.sqlService.inspectDatabaseSchema(dbName);
   }
 
   // Neue Route für PostgreSQL-Schema-Inspektion
   @Get('inspect-postgres/:dbName')
-  @UseGuards(AuthGuard('jwt'))
   async inspectPostgresDatabase(@Param('dbName') dbName: string, @Request() req) {
-    return this.sqlService.inspectPostgresDatabase(dbName, req.user.id);
+    return this.sqlService.inspectPostgresDatabase(dbName, req.user.id, req.user.role);
   }
 
   // Route zum Generieren von Aufgaben per KI
   @Post('generate-task')
-  async generateTask(@Body() dto: GenerateTaskDto): Promise<{ task: string, aiAnswer: string }> {
+  @Roles('TUTOR', 'ADMIN')
+  async generateTask(@Body() dto: GenerateTaskDto, @Request() req): Promise<{ task: string, aiAnswer: string }> {
 
     const { topic, difficulty, database, noise } = dto;
+    if (database) {
+      await this.sqlService.assertOwnedDatabase(database, req.user.id);
+    }
     
     // Überprüfen, ob die Eingaben vorhanden sind
     try {
@@ -117,11 +129,14 @@ async checkQueryMatchesTask(@Body() dto: CheckQueryDto): Promise<{ matches: bool
   }
 
   @Post('evaluate-answer')
-  async evaluateAnswerWithAI(@Body() body: { aufgabe: string; antwort: string; dbName: string }): Promise<{ feedback: string; korrekt: boolean }> {
+  @Roles('TUTOR', 'ADMIN')
+  async evaluateAnswerWithAI(@Body() body: { aufgabe: string; antwort: string; dbName: string }, @Request() req): Promise<{ feedback: string; korrekt: boolean }> {
+    await this.sqlService.assertDatabaseAccess(body.dbName, req.user.id, req.user.role);
     return this.sqlService.evaluateAnswerWithAI(body.aufgabe, body.antwort, body.dbName);
   }
 
   @Post('evaluate-submission')
+  @Roles('TUTOR', 'ADMIN')
   async evaluateSubmissionWithAI(
     @Body() body: {
       aufgaben: {
@@ -139,28 +154,25 @@ async checkQueryMatchesTask(@Body() dto: CheckQueryDto): Promise<{ matches: bool
 
   // Datenbankmanipulation mit automatischem Kopie-System
   @Post('execute-manipulation')
-  @UseGuards(AuthGuard('jwt'))
   async executeManipulation(@Body() dto: ExecuteManipulationDto, @Request() req): Promise<ManipulationResult> {
-    return this.sqlService.executeManipulation(dto, req.user.id);
+    return this.sqlService.executeManipulation(dto, req.user.id, req.user.role);
   }
 
   // Informationen über die aktuelle Datenbank-Kopie
   @Get('database-copy-info/:database')
-  @UseGuards(AuthGuard('jwt'))
   async getDatabaseCopyInfo(@Param('database') database: string, @Request() req): Promise<DatabaseCopyInfo | null> {
     return this.sqlService.getDatabaseCopyInfo(database, req.user.id);
   }
 
   // Datenbank-Kopie zurücksetzen
   @Post('reset-database-copy/:database')
-  @UseGuards(AuthGuard('jwt'))
   async resetDatabaseCopy(@Param('database') database: string, @Request() req): Promise<{ success: boolean, message: string }> {
     return this.sqlService.resetDatabaseCopy(database, req.user.id);
   }
 
   // Abgelaufene Kopien aufräumen (Admin-Only)
   @Post('cleanup-expired-copies')
-  @UseGuards(AuthGuard('jwt'))
+  @Roles('ADMIN')
   async cleanupExpiredCopies(): Promise<{ deleted: number, message: string }> {
     return this.sqlService.cleanupExpiredCopies();
   }

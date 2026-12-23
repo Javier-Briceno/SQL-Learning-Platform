@@ -98,7 +98,7 @@ export class SqlService {
     }
 
     // Neue Methode für Query Execution
-    async executeQuery(query: string, databaseName: string, userId: number): Promise<QueryResult> {
+    async executeQuery(query: string, databaseName: string, userId: number, role: string): Promise<QueryResult> {
     // Input Validierung
     if (!query || query.trim().length === 0) {
         throw new BadRequestException('SQL Query darf nicht leer sein.');
@@ -109,26 +109,7 @@ export class SqlService {
     }
 
     // Zugriffsprüfung: Owner ODER in einem Worksheet verwendet
-    const managedDb = await this.prisma.managedDatabase.findUnique({
-        where: { dbName: databaseName }
-    });
-
-    let hasAccess = false;
-    if (managedDb && managedDb.ownerId === userId) {
-        hasAccess = true;
-    } else {
-        // Prüfen, ob die Datenbank in einem Worksheet verwendet wird
-        const worksheet = await this.prisma.worksheet.findFirst({
-            where: { database: databaseName }
-        });
-        if (worksheet) {
-            hasAccess = true;
-        }
-    }
-
-    if (!hasAccess) {
-        throw new NotFoundException(`Datenbank '${databaseName}' wurde nicht gefunden oder ist nicht verfügbar.`);
-    }
+    await this.assertDatabaseAccess(databaseName, userId, role);
 
     // SQL Query validieren
     this.validateQuery(query);
@@ -139,9 +120,11 @@ export class SqlService {
     try {
         // Verbindung zur Zieldatenbank herstellen
         client = await this.getDatabaseClient(databaseName);
+        // the connection is closed afterwards, so the transaction is never committed
+        await client.query('BEGIN READ ONLY');
         // Query mit Timeout ausführen (10 Sekunden)
         const result = await Promise.race([
-            client.query(query),
+            client.query({ text: query, queryMode: 'extended' } as any), // rejects several statements
             new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('Query Timeout')), 10000)
             )
@@ -205,13 +188,20 @@ export class SqlService {
             throw new Error('Keine SQL-Statements gefunden.');
         }
 
-        const dbNameMatch = createDbStmt.match(/CREATE DATABASE\s+([^\s;]+)/i);
+        // anchored: a statement that only mentions CREATE DATABASE must not register that name
+        const dbNameMatch = createDbStmt
+            .replace(/--.*$/gm, '')
+            .trim()
+            .match(/^CREATE\s+DATABASE\s+("[A-Za-z_]\w*"|[A-Za-z_]\w*)(\s|$)/i);
 
         if (!dbNameMatch) {
             throw new Error('CREATE DATABASE fehlt oder ist ungültig.');
         }
 
-        const newDbName = dbNameMatch[1];
+        // PostgreSQL folds unquoted names to lower case
+        const newDbName = dbNameMatch[1].startsWith('"')
+            ? dbNameMatch[1].slice(1, -1)
+            : dbNameMatch[1].toLowerCase();
 
         // Verbindung zur bestehenden postgres-Datenbank aufbauen
         const adminClient = await this.getAdminClient();
@@ -273,13 +263,15 @@ export class SqlService {
         return dbs.map(db => db.dbName);
     }
 
-     async deleteDatabase(dbName: string): Promise<void> {
+     async deleteDatabase(dbName: string, userId: number): Promise<void> {
 
         // Sicherheitsüberprüfung: Verhindere das Löschen von wichtigen Systemdatenbanken
         const systemDbs = ['postgres', 'template0', 'template1', 'rdsadmin'];
         if (systemDbs.includes(dbName.toLowerCase())) {
             throw new BadRequestException(`Das Löschen der System-Datenbank '${dbName}' ist nicht erlaubt.`);
         }
+
+        await this.assertOwnedDatabase(dbName, userId);
 
         const adminClient = await this.getAdminClient();
 
@@ -294,7 +286,7 @@ export class SqlService {
             console.log(`Versuch, ${terminateResult.rowCount} Verbindungen zu '${dbName}' zu trennen.`);
 
             // Datenbank physisch löschen
-            await adminClient.query(`DROP DATABASE IF EXISTS "${dbName}";`);
+            await adminClient.query(`DROP DATABASE IF EXISTS ${this.quoteIdentifier(dbName)};`);
             console.log(`Datenbank "${dbName}" physisch vom Server gelöscht (oder existierte nicht).`);
 
             // Eintrag aus der ManagedDatabase-Tabelle via Prisma entfernen
@@ -580,7 +572,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
 
     // Validierung des Datenbanknamens
     if (!this.isValidPostgresDbName(dbName)) {
-      throw new BadRequestException('Ungültiger Datenbankname. Muss mit Buchstabe beginnen und darf nur Buchstaben, Zahlen und Unterstriche enthalten.');
+      throw new BadRequestException('Ungültiger Datenbankname. Muss mit Buchstabe beginnen und darf nur Buchstaben, Zahlen, Unterstriche und Bindestriche enthalten.');
     }
 
     // Überprüfe, ob Datenbank bereits existiert (in der Verwaltungstabelle)
@@ -599,14 +591,16 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
 
     let adminClient: Client | null = null;
     let newDbClient: Client | null = null;
+    let created = false;
 
     try {
       // 1. PostgreSQL-Datenbank erstellen
       adminClient = await this.getAdminClient();
       
       // Escape den Datenbanknamen für PostgreSQL
-      const escapedDbName = `"${dbName}"`;
+      const escapedDbName = this.quoteIdentifier(dbName);
       await adminClient.query(`CREATE DATABASE ${escapedDbName}`);
+      created = true;
 
       console.log(`PostgreSQL database ${dbName} created successfully`);
 
@@ -672,8 +666,8 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
 
       // Versuche die PostgreSQL-Datenbank zu löschen falls erstellt
       try {
-        if (adminClient) {
-          const escapedDbName = `"${dbName}"`;
+        if (adminClient && created) {
+          const escapedDbName = this.quoteIdentifier(dbName);
           await adminClient.query(`DROP DATABASE IF EXISTS ${escapedDbName}`);
           console.log(`Cleaned up database ${dbName} after error`);
         }
@@ -682,7 +676,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       }
 
       // Entferne Eintrag aus Verwaltungstabelle falls erstellt
-      try {
+      if (created) try {
         await this.prisma.managedDatabase.delete({
           where: { dbName: dbName }
         });
@@ -704,7 +698,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
 
   // Hilfsmethoden für PostgreSQL-Datenbank-Erstellung
   private isValidPostgresDbName(name: string): boolean {
-    const pattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+    const pattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
     return pattern.test(name) && name.length >= 3 && name.length <= 63; // PostgreSQL limit
   }
 
@@ -875,28 +869,9 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
   }
 
   // Neue Methode für PostgreSQL-Schema-Inspektion
-  async inspectPostgresDatabase(dbName: string, userId: number): Promise<any> {
+  async inspectPostgresDatabase(dbName: string, userId: number, role: string): Promise<any> {
     // Zugriffsprüfung: Nutzer muss Owner sein oder Datenbank muss in Worksheet verwendet werden
-    const managedDb = await this.prisma.managedDatabase.findUnique({
-      where: { dbName: dbName }
-    });
-
-    let hasAccess = false;
-    if (managedDb && managedDb.ownerId === userId) {
-      hasAccess = true;
-    } else {
-      // Prüfen, ob die Datenbank in einem Worksheet verwendet wird
-      const worksheet = await this.prisma.worksheet.findFirst({
-        where: { database: dbName }
-      });
-      if (worksheet) {
-        hasAccess = true;
-      }
-    }
-
-    if (!hasAccess) {
-      throw new NotFoundException(`Datenbank '${dbName}' wurde nicht gefunden oder ist nicht verfügbar.`);
-    }
+    await this.assertDatabaseAccess(dbName, userId, role);
 
     const client = await this.getDatabaseClient(dbName);
     try {
@@ -1173,7 +1148,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
   // ===== NEUE METHODEN FÜR DATENBANKMANIPULATION =====
 
   // Hauptmethode für Datenbankmanipulation mit automatischer Kopie-Erstellung
-  async executeManipulation(dto: ExecuteManipulationDto, userId: number): Promise<ManipulationResult> {
+  async executeManipulation(dto: ExecuteManipulationDto, userId: number, role: string): Promise<ManipulationResult> {
     const { query, database, resetDatabase } = dto;
 
     // Input-Validierung
@@ -1186,10 +1161,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
     }
 
     // Zugriffsprüfung wie bei executeQuery
-    const hasAccess = await this.checkDatabaseAccess(database, userId);
-    if (!hasAccess) {
-      throw new NotFoundException(`Datenbank '${database}' wurde nicht gefunden oder ist nicht verfügbar.`);
-    }
+    await this.assertDatabaseAccess(database, userId, role);
 
     // Validiere Manipulation Query
     const queryType = this.validateManipulationQuery(query);
@@ -1377,29 +1349,37 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       `, [originalDb]);
 
       // Erstelle Kopie mit CREATE DATABASE ... WITH TEMPLATE
-      await adminClient.query(`CREATE DATABASE "${copyDb}" WITH TEMPLATE "${originalDb}"`);
+      await adminClient.query(`CREATE DATABASE ${this.quoteIdentifier(copyDb)} WITH TEMPLATE ${this.quoteIdentifier(originalDb)}`);
 
     } finally {
       await adminClient.end();
     }
   }
 
-  // Prüft Datenbankzugriff (wie in executeQuery)
-  private async checkDatabaseAccess(databaseName: string, userId: number): Promise<boolean> {
-    const managedDb = await this.prisma.managedDatabase.findUnique({
-      where: { dbName: databaseName }
-    });
-
-    if (managedDb && managedDb.ownerId === userId) {
-      return true;
+  /** For managing a database (delete, inspect, task generation): the caller must own it. */
+  async assertOwnedDatabase(dbName: string, userId: number): Promise<void> {
+    const managedDb = await this.prisma.managedDatabase.findUnique({ where: { dbName: String(dbName) } });
+    if (!managedDb || managedDb.ownerId !== userId) {
+      throw new NotFoundException(`Datenbank '${dbName}' wurde nicht gefunden oder ist nicht verfügbar.`);
     }
+  }
 
-    // Prüfen, ob die Datenbank in einem Worksheet verwendet wird
-    const worksheet = await this.prisma.worksheet.findFirst({
-      where: { database: databaseName }
-    });
+  /**
+   * For querying a database: the owner, a student if a worksheet uses it, or a tutor
+   * whose own worksheet uses it. Unmanaged databases are never accessible.
+   */
+  async assertDatabaseAccess(dbName: string, userId: number, role: string): Promise<void> {
+    const managedDb = await this.prisma.managedDatabase.findUnique({ where: { dbName: String(dbName) } });
+    if (managedDb) {
+      if (managedDb.ownerId === userId) return;
+      const where = role === 'STUDENT' ? { database: dbName } : { database: dbName, tutorId: userId };
+      if (await this.prisma.worksheet.findFirst({ where })) return;
+    }
+    throw new NotFoundException(`Datenbank '${dbName}' wurde nicht gefunden oder ist nicht verfügbar.`);
+  }
 
-    return !!worksheet;
+  private quoteIdentifier(name: string): string {
+    return `"${name.replace(/"/g, '""')}"`;
   }
 
   // Aktualisiert lastUsed einer Kopie
@@ -1452,7 +1432,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       // Lösche physische Datenbank
       try {
         const adminClient = await this.getAdminClient();
-        await adminClient.query(`DROP DATABASE IF EXISTS "${existingCopy.copyDatabase}"`);
+        await adminClient.query(`DROP DATABASE IF EXISTS ${this.quoteIdentifier(existingCopy.copyDatabase)}`);
         await adminClient.end();
       } catch (error) {
         console.warn('Failed to drop copy database:', error);
@@ -1485,7 +1465,7 @@ Antworte zuerst mit JA oder NEIN (ob die Query die Aufgabe korrekt löst), dann 
       for (const copy of expiredCopies) {
         try {
           // Lösche physische Datenbank
-          await adminClient.query(`DROP DATABASE IF EXISTS "${copy.copyDatabase}"`);
+          await adminClient.query(`DROP DATABASE IF EXISTS ${this.quoteIdentifier(copy.copyDatabase)}`);
           
           // Entferne Eintrag
           await this.prisma.databaseCopy.delete({

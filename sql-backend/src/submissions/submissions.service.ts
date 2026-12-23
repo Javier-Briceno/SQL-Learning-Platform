@@ -615,13 +615,17 @@ export class SubmissionsService {
         // Update individual answer feedback
         if (feedbackData.answers) {
           for (const answerFeedback of feedbackData.answers) {
-            await prisma.answer.update({
-              where: { id: answerFeedback.id },
+            if (!Number.isInteger(answerFeedback.id)) {
+              throw new BadRequestException('Ungültige Antwort-ID.');
+            }
+            const result = await prisma.answer.updateMany({
+              where: { id: answerFeedback.id, submissionId },
               data: {
                 feedback: answerFeedback.feedback,
                 isCorrect: answerFeedback.isCorrect
               }
             });
+            if (!result.count) throw new NotFoundException('Antwort nicht gefunden.');
           }
         }
 
@@ -629,7 +633,7 @@ export class SubmissionsService {
       });
     } catch (error) {
       console.error('Fehler beim Speichern der Bewertung:', error);
-      if (error instanceof NotFoundException || error instanceof ForbiddenException) {
+      if (error instanceof NotFoundException || error instanceof ForbiddenException || error instanceof BadRequestException) {
         throw error;
       }
       throw new BadRequestException('Fehler beim Speichern der Bewertung');

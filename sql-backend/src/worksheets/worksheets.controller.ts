@@ -14,9 +14,10 @@ import {
 } from '@nestjs/common';
 import { WorksheetsService, CreateWorksheetDto, UpdateWorksheetDto, WorksheetWithTasks } from './worksheets.service';
 import { AuthGuard } from '@nestjs/passport';
+import { Roles, RolesGuard } from '../auth/roles.guard';
 
 @Controller('worksheets')
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(AuthGuard('jwt'), RolesGuard)
 export class WorksheetsController {
   constructor(private readonly worksheetsService: WorksheetsService) {}
   // Alle Worksheets des aktuellen Tutors abrufen
@@ -90,22 +91,13 @@ async deleteWorksheet(
 
   // Verfügbare Datenbanken abrufen
   @Get('databases/available')
-  async getAvailableDatabases(): Promise<string[]> {
-    return await this.worksheetsService.getAvailableDatabases();
+  @Roles('TUTOR', 'ADMIN')
+  async getAvailableDatabases(@Request() req): Promise<string[]> {
+    return await this.worksheetsService.getAvailableDatabases(req.user.id);
   }
   // Öffentliche Worksheets für Studenten
   @Get('public/all')
   async getPublicWorksheets(): Promise<WorksheetWithTasks[]> {
     return await this.worksheetsService.getPublicWorksheets();
-  }
-
-  // Debug-Route um JWT Token zu prüfen
-  @Get('debug/user')
-  async debugUser(@Request() req): Promise<any> {
-    return {
-      user: req.user,
-      headers: req.headers,
-      timestamp: new Date().toISOString()
-    };
   }
 }
