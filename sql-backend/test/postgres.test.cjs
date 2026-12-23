@@ -114,6 +114,17 @@ test('Nest API with PostgreSQL', async (t) => {
   const other = await register('other', tutorKey);
   const student = await register('student');
 
+  await t.test('banning a user does not return the password hash', async () => {
+    const administrator = await login(process.env.ADMIN_EMAIL);
+    const { id } = await prisma.user.findUniqueOrThrow({ where: { email: 'student@example.org' } });
+    for (const [action, isBanned] of [['ban', true], ['unban', false]]) {
+      const { body } = await api.patch('/auth/users/' + id + '/' + action)
+        .set('Authorization', administrator).expect(200);
+      assert.equal(body.isBanned, isBanned);
+      assert.equal('passwordHash' in body, false);
+    }
+  });
+
   await api.post('/sql/create-database').set('Authorization', owner).send({
     dbName: database,
     sqlScript: 'CREATE TABLE items (id int); INSERT INTO items VALUES (7);',
